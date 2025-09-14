@@ -1,0 +1,87 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Underwater Level Chart</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+      html,body{height:100%;margin:0;padding:0;font-family:Arial}
+      #container{height:100vh;display:flex;flex-direction:column;gap:8px;padding:8px}
+      canvas{flex:1}
+      .topbar{display:flex;gap:8px;align-items:center}
+    </style>
+  </head>
+  <body>
+    <div id="container">
+      <div class="topbar">
+        <h3 style="margin:0">Underwater Level (live)</h3>
+        <div id="status" style="margin-left:auto">Last: --</div>
+      </div>
+      <canvas id="chart"></canvas>
+    </div>
+
+    <script>
+      // CONFIG: change this to your API endpoint which returns JSON reading array
+      // expected format: [{ timestamp: "2025-09-14T10:00:00Z", level: 45.2 }, ...]
+      const API = 'https://YOUR_BACKEND_DOMAIN/api/readings'; // <-- replace
+
+      let myChart = null;
+
+      function parseData(data) {
+        // Sort by timestamp ascending
+        data.sort((a,b) => new Date(a.timestamp) - new Date(b.timestamp));
+        const labels = data.map(d => new Date(d.timestamp).toLocaleString());
+        const values = data.map(d => Number(d.level));
+        return { labels, values, lastTs: data.length ? data[data.length - 1].timestamp : null };
+      }
+
+      async function fetchAndUpdate() {
+        try {
+          const r = await fetch(API, { cache: 'no-store' });
+          if (!r.ok) throw new Error('Fetch failed ' + r.status);
+          const json = await r.json();
+          const { labels, values, lastTs } = parseData(json);
+
+          const ctx = document.getElementById('chart').getContext('2d');
+          if (!myChart) {
+            myChart = new Chart(ctx, {
+              type: 'line',
+              data: {
+                labels,
+                datasets: [{
+                  label: 'Water level (cm)',
+                  data: values,
+                  fill: true,
+                  tension: 0.2,
+                  pointRadius: 2,
+                }]
+              },
+              options: {
+                animation: false,
+                maintainAspectRatio: false,
+                scales: {
+                  x: { display: true, title: { display: true, text: 'Time' } },
+                  y: { display: true, title: { display: true, text: 'Level (cm)' } }
+                }
+              }
+            });
+          } else {
+            myChart.data.labels = labels;
+            myChart.data.datasets[0].data = values;
+            myChart.update();
+          }
+
+          document.getElementById('status').innerText = lastTs ? 'Last: ' + new Date(lastTs).toLocaleString() : 'No data';
+        } catch (err) {
+          console.error(err);
+          document.getElementById('status').innerText = 'Error loading data';
+        }
+      }
+
+      // initial load
+      fetchAndUpdate();
+      // auto-refresh interval
+      setInterval(fetchAndUpdate, 10000); // every 10s
+    </script>
+  </body>
+</html>
